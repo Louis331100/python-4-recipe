@@ -51,12 +51,6 @@ def generate_recipe_image(dish_name, ingredients):
             error_details = str(error)
         if isinstance(error_details, dict):
             error_details = json.dumps(error_details, ensure_ascii=False)
-        if not error_details:
-            error_details = (
-                "HTTP "
-                + str(getattr(error, "status_code", "unknown"))
-                + "；API 未提供錯誤內容"
-            )
         request_id = getattr(error, "request_id", None)
         if request_id:
             error_details = str(error_details) + "；Request ID: " + request_id
