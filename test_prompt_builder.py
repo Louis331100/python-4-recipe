@@ -40,7 +40,27 @@ class GenerateRecipeRetryTests(unittest.TestCase):
             "preference": self.conditions["preference"],
             "cookware_used": ["快煮鍋"],
             "existing_ingredients": existing_ingredients,
+            "ingredient_quantities": {
+                ingredient: {
+                    "grams": 100,
+                    "milliliters": None,
+                    "is_liquid": False,
+                }
+                for ingredient in existing_ingredients
+            },
             "used_seasonings": ["食用油", "鹽"],
+            "seasoning_quantities": {
+                "食用油": {
+                    "grams": 5,
+                    "milliliters": 5,
+                    "is_liquid": True,
+                },
+                "鹽": {
+                    "grams": 2,
+                    "milliliters": None,
+                    "is_liquid": False,
+                },
+            },
             "suggested_purchases": [],
             "steps": [
                 {
@@ -80,6 +100,11 @@ class GenerateRecipeRetryTests(unittest.TestCase):
         self.assertEqual(create.call_count, 2)
         retry_message = create.call_args_list[1].kwargs["messages"][1]["content"]
         self.assertIn('["肉鬆", "油豆腐"]', retry_message)
+        self.assertEqual(create.call_args.kwargs["model"], "gpt-4o-mini")
+        self.assertEqual(
+            create.call_args.kwargs["response_format"]["type"],
+            "json_object",
+        )
 
     def test_reports_invalid_item_after_retry_fails(self):
         create = Mock(
@@ -95,6 +120,31 @@ class GenerateRecipeRetryTests(unittest.TestCase):
         with patch.dict(os.environ, {"OPENAI_API_KEY": "test-key"}):
             with patch("prompt_builder.OpenAI", return_value=client):
                 with self.assertRaisesRegex(ValueError, "白飯"):
+                    generate_recipe(self.prompt)
+
+    def test_requires_milliliters_for_liquid_seasonings(self):
+        recipe = json.loads(
+            self._response(["肉鬆"]).choices[0].message.content
+        )
+        recipe["seasoning_quantities"]["食用油"]["milliliters"] = None
+        response = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content=json.dumps(recipe, ensure_ascii=False)
+                    )
+                )
+            ]
+        )
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(create=Mock(return_value=response))
+            )
+        )
+
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test-key"}):
+            with patch("prompt_builder.OpenAI", return_value=client):
+                with self.assertRaisesRegex(ValueError, "液體.*毫升數"):
                     generate_recipe(self.prompt)
 
 
